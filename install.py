@@ -348,8 +348,8 @@ def plan_markets(
 
 def describe(path: Path) -> str:
     if path.is_symlink():
-        return f"symlink to {os.readlink(path)}"
-    return "Ordner" if path.is_dir() else "Datei"
+        return f"a symlink to {os.readlink(path)}"
+    return "a folder" if path.is_dir() else "a file"
 
 
 def plan_rules(
@@ -373,7 +373,7 @@ def plan_rules(
     )
     if target is not None:
         if taken:
-            plan.conflict = "Symlink einer anderen source"
+            plan.conflict = "the symlink of another source"
         elif not present:
             plan.add = plan.owned = True
         elif points == target:
@@ -482,7 +482,7 @@ def apply_plugins(
         try:
             plugin_cli(*args)
         except PluginError as error:
-            print(f"Warnung: {error}", file=sys.stderr)
+            print(f"Warning: {error}", file=sys.stderr)
 
 
 def parent_of(settings: dict, path: list[str]) -> dict:

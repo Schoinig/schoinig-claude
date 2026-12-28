@@ -948,7 +948,7 @@ def test_failed_update_warns_and_the_run_goes_on(source, home, config, fake_cli)
     result = run(home, "--yes", config=config)
 
     assert result.returncode == 0, result.stderr
-    assert MATT["id"] in result.stderr
+    assert f"Warning: claude plugin update {MATT['id']}" in result.stderr
     assert read_settings(config)["extraFlag"] is True
 
 
@@ -1468,14 +1468,34 @@ def test_foreign_entry_at_the_link_stays_and_is_a_conflict(
     else:
         link.symlink_to(tmp_path)
     before = snapshot(config / "rules")
+    shown = {
+        "file": "a file",
+        "folder": "a folder",
+        "symlink": f"a symlink to {tmp_path}",
+    }
 
     result = run(home, "--yes", "--source", str(personal.checkout), config=config)
 
     assert result.returncode == 0, result.stderr
-    assert f"Rules: {link}" in result.stdout.split("conflicts:")[1]
+    assert (
+        f"Rules: {link}: is {shown[kind]}, the" in result.stdout.split("conflicts:")[1]
+    )
     assert snapshot(config / "rules") == before
     assert os.path.lexists(link)
     assert "rules" not in manifest_sources(config)[str(personal.checkout)]
+
+
+def test_second_source_with_rules_is_a_conflict(source, home, config, personal):
+    push_upstream(source, "Add rules", RULES)
+    push_personal(personal, "Add rules", RULES)
+
+    result = run(home, "--yes", "--source", str(personal.checkout), config=config)
+
+    assert result.returncode == 0, result.stderr
+    link = rules_link(config)
+    assert os.readlink(link) == str(source.checkout / "rules")
+    conflicts = result.stdout.split("conflicts:")[1]
+    assert f"Rules: {link}: is the symlink of another source, the" in conflicts
 
 
 def test_user_replaced_symlink_stays_when_rules_go(home, config, personal, tmp_path):
