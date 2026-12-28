@@ -1,0 +1,5 @@
+{
+    "name": "git-guardrails",
+    "version": "0.1.0",
+    "description": "Blocks destructive git commands by running Pocock's block-dangerous-git.sh from the installed mattpocock-skills"
+}

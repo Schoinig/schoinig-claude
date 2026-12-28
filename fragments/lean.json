@@ -1,0 +1,20 @@
+{
+    "permissions": {
+        "deny": [
+            "EnterPlanMode",
+            "ExitPlanMode",
+            "AskUserQuestion",
+            "DesignSync",
+            "NotebookEdit",
+            "ReportFindings",
+            "ScheduleWakeup",
+            "CronCreate",
+            "CronDelete",
+            "CronList",
+            "RemoteTrigger"
+        ]
+    },
+    "disableWorkflows": true,
+    "disableBundledSkills": true,
+    "autoMemoryEnabled": false
+}

@@ -1,0 +1,21 @@
+---
+name: install
+description: Install, update and remove the building blocks of schoinig-claude with install.py, after one confirmation.
+disable-model-invocation: true
+argument-hint: '[path of a second source]'
+---
+
+Run the installer of schoinig-claude for the user. Talk to the user in their language. Never run `sudo`, never edit `settings.json` yourself: only `install.py` writes it.
+
+Argument: `$ARGUMENTS` (optional path of a second source; empty means none).
+
+1. **Prerequisites.** Run `command -v git python3; claude --version`.
+    - If `git` or `python3` is missing, tell the user to run `! sudo apt install <missing packages>` themselves, then stop.
+    - If the version is older than 2.1.345, say so with the found version and suggest `claude update`, then stop.
+2. **Find the checkout.** Run `claude plugin marketplace list --json` and take the `path` of the entry named `schoinig`. If there is none, say that the marketplace `schoinig` must be added from a local clone (see the README of schoinig-claude), then stop. Run the installer from that path, never from the plugin cache.
+3. **Plan.** Run `python3 <path>/install.py --dry-run`, adding `--source <argument>` if an argument was given. Show its whole output in one message, in a code block. On a non-zero exit, show stderr and stop.
+4. **Ask once.** If the output says `alles aktuell`, tell the user everything is up to date and stop without asking. Otherwise ask exactly one question with these options:
+    - Ausführen
+    - Ausführen und `language` setzen (only if the output has a line starting with `Angebot: language`; propose the language the user writes in, such as `german`, and let them name another)
+    - Abbrechen
+5. **Run.** Unless the user cancelled, run `python3 <path>/install.py --yes` with the same `--source` and, if chosen, `--language <value>`. Show the output. If it ends with a line about `/reload-plugins` or `Neustart`, end your message with it; without such a line nothing needs reloading.

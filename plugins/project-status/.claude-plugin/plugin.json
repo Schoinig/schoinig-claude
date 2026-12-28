@@ -1,0 +1,5 @@
+{
+    "name": "project-status",
+    "version": "0.1.0",
+    "description": "Shows the progress of every open effort under .scratch/ when a session starts or after /clear"
+}

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Run lint and tests before every commit.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+# Git exports GIT_DIR, GIT_INDEX_FILE etc. to hooks; tests that run git in
+# fixture repos must not inherit them.
+unset $(git rev-parse --local-env-vars)
+ruff check .
+ruff format --check .
+python3 -m pytest -q

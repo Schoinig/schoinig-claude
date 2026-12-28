@@ -1,0 +1,21 @@
+{
+    "name": "schoinig",
+    "owner": {
+        "name": "schoinig"
+    },
+    "description": "Building blocks of a modular Claude Code configuration",
+    "plugins": [
+        {
+            "name": "schoinig",
+            "source": "./plugins/schoinig"
+        },
+        {
+            "name": "git-guardrails",
+            "source": "./plugins/git-guardrails"
+        },
+        {
+            "name": "project-status",
+            "source": "./plugins/project-status"
+        }
+    ]
+}
