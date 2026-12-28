@@ -6,3 +6,6 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+# Claude Code writes types and a tsconfig into a mod's folder when it loads it.
+plugins/*/.claude-plugin/types/
+plugins/*/tsconfig.json

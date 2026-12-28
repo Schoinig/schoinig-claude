@@ -85,18 +85,11 @@ def test_odd_permissions_do_not_break(permissions):
 
 
 @pytest.mark.parametrize(
-    ("status_line", "shown"),
-    [
-        ({"command": "/repo/fragments/statusline/statusline.sh"}, True),
-        ({"command": "'/my repo/fragments/statusline/statusline.sh'"}, True),
-        ({"command": "~/mine.sh"}, False),
-        ({"command": None}, False),
-        ("text", False),
-        (None, False),
-    ],
+    ("plugins", "shown"),
+    [({"project-status", "statusline"}, True), ({"project-status"}, False)],
 )
-def test_status_line_only_if_it_is_ours(status_line, shown):
-    text = guide.render({"statusLine": status_line}, {"project-status"})
+def test_status_line_only_with_its_plugin(plugins, shown):
+    text = guide.render({"statusLine": {"command": "~/mine.sh"}}, plugins)
     assert ("The status line shows" in text) is shown
     assert "project-status shows open tickets" in text
 

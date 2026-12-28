@@ -70,6 +70,16 @@ def commit(repo, message, files):
     git(repo, "commit", "-q", "-m", message)
 
 
+def add_scripted_fragment(repo):
+    """A fragment that names a script; the repo itself ships none."""
+    settings = {"statusLine": {"type": "command", "command": "./statusline.sh"}}
+    (repo / "fragments" / "statusline.json").write_text(json.dumps(settings))
+    script = repo / "fragments" / "statusline" / "statusline.sh"
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\necho status\n")
+    script.chmod(0o755)
+
+
 @pytest.fixture(autouse=True)
 def source(tmp_path, monkeypatch):
     repos = tmp_path / "repos"
@@ -82,6 +92,7 @@ def source(tmp_path, monkeypatch):
     for script in ("install.py", "guide.py"):
         shutil.copy(REPO / script, dev / script)
     shutil.copytree(REPO / "fragments", dev / "fragments")
+    add_scripted_fragment(dev)
     shutil.copytree(REPO / ".claude-plugin", dev / ".claude-plugin")
     git(dev, "add", "-A")
     git(dev, "commit", "-q", "-m", "Initial source")

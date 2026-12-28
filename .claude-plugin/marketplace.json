@@ -16,6 +16,10 @@
         {
             "name": "project-status",
             "source": "./plugins/project-status"
+        },
+        {
+            "name": "statusline",
+            "source": "./plugins/statusline"
         }
     ]
 }

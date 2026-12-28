@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Status line for Claude Code: statusLine JSON on stdin, one line on stdout:
+# Status line for Claude Code: JSON on stdin, in the shape a statusLine command
+# gets it (hooks/register.tsx writes it), one line on stdout:
 # model, repo or folder, branch, changes, cost, then bars for context and
 # limits (limits only when present) at the right edge, or on a second line if
 # the window is too narrow. Git data comes from git, everything else from the
@@ -19,7 +20,7 @@ input=$(cat)
     IFS= read -r model
     IFS= read -r cost
     IFS= read -r gauges
-} < <(jq -r '
+} < <(LC_ALL=C jq -r '
     # round first, so 999990 reads 1M, not 1000k
     def short: (. / 100 | round / 10) as $k
         | if $k >= 1000 then "\(. / 100000 | round / 10)M"
@@ -33,7 +34,7 @@ input=$(cat)
     def gauge($label; $suffix):
         "\($label) \u001b[\(colour)m\(bar) \(round)%\u001b[0m"
         + if $suffix == "" then "" else "\u001b[2m \($suffix)\u001b[0m" end;
-    def reset_time: (.resets_at | numbers | "↻\(strflocaltime("%H:%M"))") // "";
+    def reset_time($format): (.resets_at | numbers | "↻\(strflocaltime($format))") // "";
     def limit($label; $suffix):
         .used_percentage | numbers | gauge($label; $suffix);
     (.workspace.current_dir // .cwd // ""),
@@ -43,8 +44,8 @@ input=$(cat)
         (.context_window // {} | select(.context_window_size) as $w
             | ($w.used_percentage // 0)
             | gauge("Context"; "(\($w.total_input_tokens // 0 | short)/\($w.context_window_size | short))")),
-        (.rate_limits.five_hour // empty | limit("5h"; reset_time)),
-        (.rate_limits.seven_day // empty | limit("Week"; "")),
+        (.rate_limits.five_hour // empty | limit("5h"; reset_time("%H:%M"))),
+        (.rate_limits.seven_day // empty | limit("Week"; reset_time("%-d %b"))),
         (.rate_limits.spend_limit // empty | limit("Spend"; ""))
     ] | join("   "))
 ' <<<"$input")

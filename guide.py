@@ -47,7 +47,6 @@ SCHEDULE_TOOLS = (
     "CronList",
     "RemoteTrigger",
 )
-STATUS_LINE_SCRIPT = "fragments/statusline/statusline.sh"
 
 
 @dataclass
@@ -67,13 +66,6 @@ def denied_tools(settings: dict) -> list:
     permissions = settings.get("permissions")
     deny = permissions.get("deny") if isinstance(permissions, dict) else None
     return deny if isinstance(deny, list) else []
-
-
-def has_our_status_line(settings: dict) -> bool:
-    status_line = settings.get("statusLine")
-    command = status_line.get("command") if isinstance(status_line, dict) else None
-    # the installer shell-quotes a path with a space
-    return isinstance(command, str) and command.rstrip("'").endswith(STATUS_LINE_SCRIPT)
 
 
 def git_difference(guard_ready: bool) -> Difference:
@@ -197,7 +189,7 @@ def render(
             "- project-status shows open tickets when a session starts, if the project "
             "keeps them as local files. It does not show issues on GitHub or GitLab."
         )
-    if has_our_status_line(settings):
+    if "statusline" in plugins:
         also.append("- The status line shows context, limits, cost and Git state.")
     if also:
         sections.append("Also active\n\n" + "\n".join(also))

@@ -1,19 +1,18 @@
-"""Tests for fragments/statusline/statusline.sh: statusLine JSON in, one line out."""
+"""Tests for statusline.sh (statusLine JSON in, one line out) and the mod that
+draws the line below the mode line."""
 
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-SCRIPT = (
-    Path(__file__).resolve().parent.parent
-    / "fragments"
-    / "statusline"
-    / "statusline.sh"
-)
+REPO = Path(__file__).resolve().parent.parent
+MOD = REPO / "plugins" / "statusline"
+SCRIPT = MOD / "statusline.sh"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "Test",
     "GIT_AUTHOR_EMAIL": "test@example.invalid",
@@ -136,6 +135,15 @@ def test_five_hour_limit_shows_its_reset_time_in_local_time(
 
     # 1738425600 is 16:00 UTC
     assert "24% ↻18:00" in line
+
+
+def test_weekly_limit_shows_its_reset_date(outside, elsewhere, monkeypatch):
+    monkeypatch.setenv("TZ", "UTC-2")
+
+    line = status(outside, elsewhere, rate_limits=LIMITS)
+
+    # 1738857600 is 16:00 UTC on 6 February
+    assert "Week ████░░░░░░ 41% ↻6 Feb" in line
 
 
 def test_unreadable_reset_time_only_drops_the_time(outside, elsewhere):
@@ -298,14 +306,14 @@ def columns(text):
     return len(text) + text.count("📁")
 
 
-@pytest.mark.parametrize("width", [120, 200])
+@pytest.mark.parametrize("width", [130, 200])
 def test_gauges_end_at_the_right_edge(outside, elsewhere, monkeypatch, width):
     monkeypatch.setenv("COLUMNS", str(width))
 
     line = status(outside, elsewhere, rate_limits=LIMITS)
 
     assert line.startswith("◆ Opus 5.6   📁 plain   $0.01    ")
-    assert line.endswith("41%")
+    assert line.endswith("41% ↻6 Feb")
     # Claude Code needs four columns for its own spacing
     assert columns(line) == width - 4
 
@@ -327,3 +335,18 @@ def test_gauges_move_to_the_next_line_when_the_window_is_too_narrow(
     first, second = text.splitlines()
     assert "$0.01" in first
     assert second.startswith("Context ")
+
+
+@pytest.mark.cli
+@pytest.mark.skipif(shutil.which("claude") is None, reason="needs `claude`")
+@pytest.mark.parametrize("command", ["test", "validate"])
+def test_mod_passes(command):
+    result = subprocess.run(
+        ["claude", "plugin", command, str(MOD)],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

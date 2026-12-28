@@ -1,0 +1,5 @@
+{
+    "name": "statusline",
+    "version": "0.1.0",
+    "description": "Shows model, folder, Git state, cost, context and limits under the permission mode line"
+}
