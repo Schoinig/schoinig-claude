@@ -5,6 +5,7 @@ import io
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -13,6 +14,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+# No __pycache__: it would make a checkout look dirty.
+sys.dont_write_bytecode = True
+
+import guide
 
 SOURCE = Path(__file__).resolve().parent
 # The bootstrap plugin and its marketplace: never installed, removed or owned.
@@ -52,6 +58,8 @@ class BlockPlan:
     gone: bool = False
     scalars: list[dict] = field(default_factory=list)
     items: list[dict] = field(default_factory=list)
+    # wanted list entries the user deleted: not owned, not added again
+    declined: list[dict] = field(default_factory=list)
     conflicts: list[tuple[list[str], Any, Any]] = field(default_factory=list)
     add_plugins: list[str] = field(default_factory=list)
     remove_plugins: list[str] = field(default_factory=list)
@@ -60,6 +68,8 @@ class BlockPlan:
 
     def owned(self) -> dict:
         owned: dict = {"scalars": self.scalars, "items": self.items}
+        if self.declined:
+            owned["declined"] = self.declined
         if self.plugins:
             owned["plugins"] = self.plugins
         return owned
@@ -198,11 +208,24 @@ def lookup(settings: dict, path: list[str]) -> Any:
     return node
 
 
-def plan_block(name: str, fragment: dict, settings: dict, owned: dict) -> BlockPlan:
+def plan_block(
+    name: str,
+    fragment: dict,
+    settings: dict,
+    owned: dict,
+    original: dict,
+    known_items: list[dict],
+) -> BlockPlan:
     """Merge rule "user wins": set only what is unset, append only what is missing.
 
     Entries the manifest assigns to the block but the fragment no longer wants
     are removed, unless the user has changed them since (ADR 0003).
+
+    `known_items` are the list entries any block installed or the user
+    declined before. One that is gone from its list was deleted by the user
+    and stays deleted; a list that is missing as a whole is filled again.
+    `original` holds the settings as the user left them: `settings` may
+    already lack what other blocks give up.
     """
     plan = BlockPlan(name)
     owned_scalars = owned.get("scalars", [])
@@ -222,10 +245,17 @@ def plan_block(name: str, fragment: dict, settings: dict, owned: dict) -> BlockP
                 current is _MISSING or isinstance(current, list)
             ):
                 have = [] if current is _MISSING else current
+                before = lookup(original, here)
                 for item in value:
                     entry = {"path": here, "value": item}
                     fragment_items.append(entry)
-                    if item not in have:
+                    if (
+                        entry in known_items
+                        and isinstance(before, list)
+                        and item not in before
+                    ):
+                        plan.declined.append(entry)
+                    elif item not in have:
                         plan.add_items.append(entry)
                         plan.items.append(entry)
                     elif entry in owned_items:
@@ -395,6 +425,25 @@ def plugin_state() -> tuple[set[str], set[str]]:
         {p["id"] for p in plugins if p.get("scope") == "user"},
         {m["name"] for m in markets},
     )
+
+
+def active_plugins() -> tuple[set[str], bool]:
+    """Names of the plugins in effect, and whether git-guardrails can work.
+
+    Its guard.sh needs jq and a script of mattpocock-skills, of which it finds
+    only a copy of scope user, enabled or not.
+    """
+    plugins = json.loads(plugin_cli("list", "--json"))
+    active = {
+        p["id"].split("@", 1)[0]
+        for p in plugins
+        if p.get("scope") in ("user", "synced") and p.get("enabled") is not False
+    }
+    guard_ready = shutil.which("jq") is not None and any(
+        p["id"].startswith("mattpocock-skills@") and p.get("scope") == "user"
+        for p in plugins
+    )
+    return active, guard_ready
 
 
 def apply_plugins(
@@ -728,8 +777,9 @@ def final_report(
     markets: MarketPlan,
     set_language: bool,
     rules: list[RulesPlan],
+    first: bool,
 ) -> None:
-    """Say whether /reload-plugins is enough or sessions must restart."""
+    """Point to the guide, then say whether to reload plugins or restart."""
     keys = set().union(*(p.changed_keys() for p in plans))
     if set_language:
         keys.add("language")
@@ -738,6 +788,11 @@ def final_report(
     if any(r.add or r.remove for r in rules):
         restart.append("rules")
     plugins = markets.has_changes() or any(p.changes_plugins() for p in plans)
+    if restart or keys or plugins:
+        if first:
+            print("First install: now show the guide (install.py --guide).")
+        else:
+            print("Guide: /schoinig:guide")
     if restart:
         print(
             "Restart needed: restart this and any other open session "
@@ -814,9 +869,16 @@ def write_manifest(
     manifest: dict,
     sources: list[Source],
     update: Callable[[Source, dict], None],
+    incomplete: bool = False,
 ) -> None:
-    """Apply `update(source, entry)` to each source's entry, write if changed."""
+    """Apply `update(source, entry)` to each source's entry, write if changed.
+
+    `incomplete` marks a first run that failed, so the next one counts as first.
+    """
     new_manifest = json.loads(json.dumps(manifest))
+    new_manifest.pop("incomplete", None)
+    if incomplete:
+        new_manifest["incomplete"] = True
     entries = new_manifest.setdefault("sources", {})
     for source in sources:
         update(source, entries.setdefault(source.key, {}))
@@ -829,6 +891,11 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="only show the plan")
     mode.add_argument("--yes", action="store_true", help="carry out the plan")
+    mode.add_argument(
+        "--guide",
+        action="store_true",
+        help="explain how to work with what is in effect; changes nothing",
+    )
     parser.add_argument(
         "--language",
         metavar="LANGUAGE",
@@ -847,6 +914,16 @@ def main(argv: list[str] | None = None) -> int:
 
     config = config_dir()
     settings_path = config / "settings.json"
+    if args.guide:
+        try:
+            plugins, guard_ready = active_plugins()
+        except PluginError as error:
+            print(error, file=sys.stderr)
+            return 1
+        settings = read_json(settings_path)
+        print(guide.render(settings, plugins, guard_ready, str(settings_path)))
+        return 0
+
     manifest_path = config / "schoinig-claude" / "manifest.json"
     manifest = read_json(manifest_path)
 
@@ -880,9 +957,23 @@ def main(argv: list[str] | None = None) -> int:
         every += [(s, name, fragment, False) for name, fragment in wanted.items()]
         every += [(s, name, {}, True) for name in s.blocks if name not in wanted]
 
+    known_items = [
+        entry
+        for s in sources
+        for block in s.blocks.values()
+        for entry in [*block.get("items", []), *block.get("declined", [])]
+    ]
+
     def plan_all(settings: dict) -> list[BlockPlan]:
         first = [
-            plan_block(name, fragment, settings, s.blocks.get(name, {}))
+            plan_block(
+                name,
+                fragment,
+                settings,
+                s.blocks.get(name, {}),
+                settings,
+                known_items,
+            )
             for s, name, fragment, _ in every
         ]
         # Plan additions against settings with all removals done, so an
@@ -892,7 +983,8 @@ def main(argv: list[str] | None = None) -> int:
             remove_entries(cleared, plan)
         plans = []
         for before, (s, name, fragment, gone) in zip(first, every):
-            plan = plan_block(name, fragment, cleared, s.blocks.get(name, {}))
+            owned = s.blocks.get(name, {})
+            plan = plan_block(name, fragment, cleared, owned, settings, known_items)
             plan.source = s.key
             plan.remove_scalars = before.remove_scalars
             plan.remove_items = before.remove_items
@@ -928,15 +1020,19 @@ def main(argv: list[str] | None = None) -> int:
     fragment_language = any(
         "language" in fragment for s in sources for fragment in s.fragments.values()
     )
-    # First run: no manifest yet.
+    # A failed first run leaves a manifest marked incomplete.
+    first_run = not manifest_path.exists() or manifest.get("incomplete", False)
     offer_language = (
         args.dry_run
-        and not manifest_path.exists()
+        and first_run
         and lookup(settings, ["language"]) is _MISSING
         and not fragment_language
     )
     report(plans, markets, commits, offer_language, rules)
     if args.dry_run:
+        added = [plugin for plan in plans for plugin in plan.add_plugins]
+        if any(plugin.startswith("mattpocock-skills@") for plugin in added):
+            print(guide.SKILL_NOTE)
         return 0
 
     # The CLI writes enabledPlugins and extraKnownMarketplaces itself, so it
@@ -964,11 +1060,11 @@ def main(argv: list[str] | None = None) -> int:
                 block.pop("plugins", None)
                 if have:
                     block["plugins"] = have
-                elif not block["scalars"] and not block["items"]:
+                elif not any(block.get(k) for k in ("scalars", "items", "declined")):
                     del new_blocks[name]
             entry["marketplaces"] = source.kept_markets
 
-        write_manifest(manifest_path, manifest, sources, keep_done)
+        write_manifest(manifest_path, manifest, sources, keep_done, first_run)
         return 1
 
     for rule in rules:
@@ -1014,7 +1110,7 @@ def main(argv: list[str] | None = None) -> int:
             entry.pop("rules", None)
 
     write_manifest(manifest_path, manifest, sources, record)
-    final_report(plans, markets, set_language, rules)
+    final_report(plans, markets, set_language, rules, first_run)
     return 0
 
 

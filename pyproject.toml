@@ -1,4 +1,5 @@
 [tool.pytest.ini_options]
+pythonpath = ["."]
 markers = [
     "cli: runs against the real `claude plugin` CLI; skipped without `claude`",
 ]

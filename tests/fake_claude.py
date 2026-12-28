@@ -3,8 +3,8 @@
 State and call log live in $FAKE_CLAUDE_DIR: `state.json` holds the added
 marketplaces and installed plugins, `calls.jsonl` one argv per line. Like
 the real CLI it writes `extraKnownMarketplaces` and `enabledPlugins` into
-settings.json. `state.json` may name remote sources (`remotes`) and ids whose
-install fails (`fail`).
+settings.json. `state.json` may name remote sources (`remotes`), ids whose
+install fails (`fail`) and disabled ids (`disabled`).
 """
 
 import json
@@ -60,7 +60,19 @@ def main(argv: list[str]) -> int:
         )
         return 0
     if args == ["list"]:
-        print(json.dumps([{"id": i, "scope": "user"} for i in state["installed"]]))
+        disabled = state.get("disabled", [])
+        print(
+            json.dumps(
+                [
+                    {
+                        "id": i,
+                        "scope": "synced" if i.endswith("@synced") else "user",
+                        "enabled": i not in disabled,
+                    }
+                    for i in state["installed"]
+                ]
+            )
+        )
         return 0
     if args[:2] == ["marketplace", "add"]:
         src = args[2]

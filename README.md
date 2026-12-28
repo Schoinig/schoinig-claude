@@ -8,7 +8,8 @@ only changes what it owns and keeps track of that in
 ## Requirements
 
 - Claude Code 2.1.345 or later
-- `git` and `python3` (on Debian/Ubuntu: `sudo apt install git python3`)
+- `git`, `python3` and `jq` (on Debian/Ubuntu: `sudo apt install git python3 jq`).
+  Without `jq`, `git-guardrails` blocks every `git` command of Claude.
 
 ## Install
 
@@ -29,8 +30,15 @@ only changes what it owns and keeps track of that in
     ```
 
 3. Run `/schoinig:install`. The skill shows the plan, asks once and then installs. On the
-   first run it offers to set `language`. At the end it tells you whether
-   `/reload-plugins` is enough or open sessions need a restart.
+   first run it offers to set `language` and ends with a short guide to working with the
+   configuration. At the end it tells you whether `/reload-plugins` is enough or open
+   sessions need a restart.
+
+## Learn how to use it
+
+Run `/schoinig:guide` at any time. It shows which commands to use for small and large
+tasks, what behaves differently from plain Claude Code and why, and how to undo each
+point. It covers only what is in effect in your user settings and plugins.
 
 ## Update
 
@@ -54,6 +62,9 @@ Delete the plugin folder (`plugins/<name>/`) or the settings fragment
 Local commits missing from the upstream and uncommitted changes stop the installer before
 it changes anything. It removes everything this building block added. Values you have
 changed since then are left alone and reported.
+
+A list entry you delete from your settings, such as a tool in `permissions.deny`, stays
+deleted. If you delete the whole list, the next run fills it again.
 
 ## Development
 

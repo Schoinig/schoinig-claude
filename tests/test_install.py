@@ -79,7 +79,8 @@ def source(tmp_path, monkeypatch):
     repos.mkdir()
     git(repos, "init", "-q", "--bare", "-b", "main", str(upstream))
     git(repos, "clone", "-q", str(upstream), str(dev))
-    shutil.copy(REPO / "install.py", dev / "install.py")
+    for script in ("install.py", "guide.py"):
+        shutil.copy(REPO / script, dev / script)
     shutil.copytree(REPO / "fragments", dev / "fragments")
     shutil.copytree(REPO / ".claude-plugin", dev / ".claude-plugin")
     git(dev, "add", "-A")
@@ -492,6 +493,56 @@ def test_missing_entry_is_listed_and_leaves_the_manifest(home, config):
     assert "flag" not in read_settings(config)
     assert "old: flag (already gone)" in result.stdout
     assert "old" not in blocks(config)
+
+
+@pytest.mark.parametrize("left", [["Bash(rm:*)"], []])
+def test_list_entry_the_user_deleted_stays_deleted(home, config, left):
+    run(home, "--yes", config=config)
+    settings = read_settings(config)
+    settings["permissions"]["deny"] = left
+    write_settings(config, settings)
+
+    result = run(home, "--yes", config=config)
+
+    assert "everything up to date" in result.stdout
+    assert read_settings(config)["permissions"]["deny"] == left
+
+
+def test_new_fragment_entry_arrives_despite_a_deleted_one(source, home, config):
+    run(home, "--yes", config=config)
+    settings = read_settings(config)
+    settings["permissions"]["deny"].remove("EnterPlanMode")
+    write_settings(config, settings)
+    lean = json.loads((source.dev / "fragments" / "lean.json").read_text())
+    lean["permissions"]["deny"].append("NewTool")
+    push_upstream(source, "Deny NewTool", {"fragments/lean.json": json.dumps(lean)})
+
+    run(home, "--yes", config=config)
+
+    deny = read_settings(config)["permissions"]["deny"]
+    assert "NewTool" in deny and "EnterPlanMode" not in deny
+
+
+def test_deleted_list_is_filled_again(home, config):
+    run(home, "--yes", config=config)
+    settings = read_settings(config)
+    del settings["permissions"]
+    write_settings(config, settings)
+
+    run(home, "--yes", config=config)
+
+    assert read_settings(config)["permissions"]["deny"] == LEAN_TOOLS
+
+
+def test_entry_shared_with_a_removed_block_is_not_taken_as_deleted(home, config):
+    deny = ["permissions", "deny"]
+    seed_after_lean(
+        home, config, {}, "old", items=[{"path": deny, "value": "NotebookEdit"}]
+    )
+
+    run(home, "--yes", config=config)
+
+    assert "NotebookEdit" in read_settings(config)["permissions"]["deny"]
 
 
 def test_entry_owned_by_two_removed_blocks_is_removed_once(home, config):
@@ -1558,3 +1609,196 @@ def test_script_path_with_a_space_still_runs(source, home, config, tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert len(result.stdout.splitlines()) == 1
+
+
+def test_guide_changes_nothing(source, home, config, fake_cli):
+    run(home, "--yes", config=config)
+    fake_state(fake_cli, installed=["mattpocock-skills@mattpocock"])
+    before = snapshot(home), snapshot(config), checkout_state(source.checkout)
+
+    result = run(home, "--guide", config=config)
+
+    assert result.returncode == 0, result.stderr
+    assert "/grill-with-docs" in result.stdout
+    assert f"Settings are in {config / 'settings.json'}." in result.stdout
+    after = snapshot(home), snapshot(config), checkout_state(source.checkout)
+    assert after == before
+
+
+@pytest.mark.parametrize(
+    ("ids", "disabled", "shown", "missing"),
+    [
+        (["mattpocock-skills@m"], [], ["cannot push", "/wayfinder"], ["Every git"]),
+        # guard.sh finds the plugin of scope user even if it is disabled ...
+        (
+            ["mattpocock-skills@m"],
+            ["mattpocock-skills@m"],
+            ["cannot push"],
+            ["Every git", "/wayfinder"],
+        ),
+        # ... and never a synced one
+        (
+            ["mattpocock-skills@synced"],
+            [],
+            ["Every git", "/wayfinder"],
+            ["cannot push"],
+        ),
+        (
+            ["mattpocock-skills@m"],
+            ["git-guardrails@schoinig"],
+            ["/wayfinder"],
+            ["cannot push", "Every git"],
+        ),
+    ],
+)
+def test_guide_follows_scope_and_enabled(
+    home, config, fake_cli, ids, disabled, shown, missing
+):
+    ids = ["git-guardrails@schoinig", *ids]
+    fake_state(fake_cli, installed=ids, disabled=disabled)
+
+    text = run(home, "--guide", config=config).stdout
+
+    assert all(word in text for word in shown), text
+    assert not any(word in text for word in missing), text
+
+
+def test_guide_without_claude_fails_cleanly(home, config, tmp_path, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "FAKE_ENV", None)
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    result = run(home, "--guide", config=config)
+
+    assert result.returncode == 1
+    assert "claude not found" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert result.stdout == ""
+
+
+def test_plan_note_only_while_mattpocock_is_added(source, home, config, fake_cli):
+    fake_state(fake_cli, remotes={"mattpocock/skills": "mattpocock"})
+    push_upstream(source, "Add external", {"external.json": json.dumps([MATT])})
+
+    first = run(home, "--dry-run", config=config)
+    run(home, "--yes", config=config)
+    second = run(home, "--dry-run", config=config)
+
+    assert first.stdout.splitlines()[-1].startswith("Note:")
+    assert "Note:" not in second.stdout
+
+
+def test_first_run_points_to_the_guide_before_the_reload_line(home, config):
+    lines = run(home, "--yes", config=config).stdout.splitlines()
+
+    assert lines[-2] == "First install: now show the guide (install.py --guide)."
+    assert "/reload-plugins" in lines[-1]
+
+
+def test_later_change_names_the_guide_command(source, home, config):
+    run(home, "--yes", config=config)
+    push_upstream(source, "Add extra", {"fragments/extra.json": '{"flag": true}'})
+
+    result = run(home, "--yes", config=config)
+
+    lines = result.stdout.splitlines()
+    assert lines[-2] == "Guide: /schoinig:guide"
+    assert "/reload-plugins" in lines[-1]
+    assert "First install:" not in result.stdout
+
+
+def test_no_guide_line_when_nothing_changed(home, config):
+    run(home, "--yes", config=config)
+
+    result = run(home, "--yes", config=config)
+
+    assert "Guide:" not in result.stdout and "First install:" not in result.stdout
+
+
+def test_guide_says_git_is_blocked_without_jq(home, config, fake_cli, monkeypatch):
+    ids = ["git-guardrails@schoinig", "mattpocock-skills@m"]
+    fake_state(fake_cli, installed=ids)
+    monkeypatch.setenv("PATH", "")  # only the fake `claude` is left
+
+    text = run(home, "--guide", config=config).stdout
+
+    assert "needs jq and mattpocock-skills" in text
+    assert "cannot push" not in text
+
+
+# --- List entries the user deleted ------------------------------------------
+
+
+def set_deny(config, change):
+    settings = read_settings(config)
+    change(settings["permissions"]["deny"])
+    write_settings(config, settings)
+
+
+def test_entry_the_user_added_back_is_theirs(source, home, config):
+    run(home, "--yes", config=config)
+    set_deny(config, lambda deny: deny.remove("NotebookEdit"))
+    run(home, "--yes", config=config)
+    set_deny(config, lambda deny: deny.append("NotebookEdit"))
+    run(home, "--yes", config=config)
+    (source.dev / "fragments" / "lean.json").unlink()
+    push_upstream(source, "Drop lean", {})
+
+    run(home, "--yes", config=config)
+
+    assert read_settings(config)["permissions"]["deny"] == ["NotebookEdit"]
+
+
+@pytest.mark.parametrize("run_between", [False, True])
+def test_deleted_entry_stays_deleted_when_a_fragment_is_renamed(
+    source, home, config, run_between
+):
+    run(home, "--yes", config=config)
+    set_deny(config, lambda deny: deny.remove("EnterPlanMode"))
+    if run_between:
+        run(home, "--yes", config=config)
+    old = source.dev / "fragments" / "lean.json"
+    text = old.read_text()
+    old.unlink()
+    push_upstream(source, "Rename lean", {"fragments/core.json": text})
+
+    run(home, "--yes", config=config)
+    again = run(home, "--yes", config=config)
+
+    assert "everything up to date" in again.stdout
+    left = [t for t in LEAN_TOOLS if t != "EnterPlanMode"]
+    assert read_settings(config)["permissions"]["deny"] == left
+
+
+def test_deleted_entry_stays_deleted_after_a_failed_run(source, home, config, fake_cli):
+    extra = json.dumps({"permissions": {"deny": ["Extra"]}})
+    push_upstream(source, "Add extra", {"fragments/extra.json": extra})
+    run(home, "--yes", config=config)
+    set_deny(config, lambda deny: deny.remove("Extra"))
+    run(home, "--yes", config=config)
+    fake_state(fake_cli, fail=["demo@schoinig"])
+    push_upstream(source, "Add demo", plugin_files("demo"))
+    assert run(home, "--yes", config=config).returncode == 1
+    fake_state(fake_cli)
+
+    assert run(home, "--yes", config=config).returncode == 0
+
+    assert "Extra" not in read_settings(config)["permissions"]["deny"]
+
+
+def test_retry_after_a_failed_first_run_is_still_the_first(
+    source, home, config, fake_cli
+):
+    fake_state(fake_cli, fail=["demo@schoinig"])
+    push_upstream(source, "Add demo", plugin_files("demo"))
+    assert run(home, "--yes", config=config).returncode == 1
+    fake_state(fake_cli)
+
+    dry = run(home, "--dry-run", config=config)
+    retry = run(home, "--yes", config=config)
+    push_upstream(source, "Add extra", {"fragments/extra.json": '{"flag": true}'})
+    later = run(home, "--yes", config=config)
+
+    assert "Offer: language" in dry.stdout
+    assert "First install:" in retry.stdout
+    assert "Guide: /schoinig:guide" in later.stdout
+    assert "First install:" not in later.stdout
