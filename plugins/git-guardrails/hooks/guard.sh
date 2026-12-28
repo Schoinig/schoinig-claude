@@ -37,13 +37,29 @@ block_git() {
   exit 0
 }
 
+# The hook JSON with "git <subcommand>" spelled the way Pocock's patterns expect:
+# quotes around git, global options (-C path, -c key=value, --git-dir=path, ...),
+# extra spaces and line continuations between the two are dropped.
+plain_input() {
+  printf '%s' "$INPUT" | jq '
+    "(?:\"(?:[^\"\\\\]|\\\\.)*\"|\u0027[^\u0027]*\u0027|\\\\.|[^\\s\"\u0027\\\\;&|])+" as $value
+    | "(?:-C|-c|--git-dir|--work-tree|--namespace|--config-env|--attr-source)\\s+" as $with_value
+    | "(?:\($with_value)\($value)|--?[A-Za-z][\\w-]*(?:=\($value))?)" as $option
+    | .tool_input.command |= (
+        gsub("\\\\\n"; " ")
+        | gsub("(?<![\\w.-])git[\"\u0027]?(?:\\s+\($option))*\\s+"; "git ")
+      )'
+}
+
 command -v jq >/dev/null || block_git "jq is missing"
 
 root=$(plugin_root)
 [ -n "$root" ] || block_git "not found in $PLUGINS_DIR/installed_plugins.json"
 for script in "$root"/skills/*/"$SCRIPT_IN_PLUGIN"; do
   if [ -f "$script" ]; then
-    printf '%s' "$INPUT" | bash "$script"
+    printf '%s' "$INPUT" | bash "$script" || exit $?
+    plain=$(plain_input) || block_git "the command could not be parsed"
+    printf '%s' "$plain" | bash "$script"
     exit $?
   fi
 done

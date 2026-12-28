@@ -133,6 +133,57 @@ def test_blocks_dangerous_git_command(github_source, command):
 @pytest.mark.parametrize(
     "command",
     [
+        "git -C repo push origin main",
+        "git -C '/my repo' push",
+        'git -C "/my repo" push',
+        r"git -C /my\ repo push",
+        'git -C "$HOME"/repo push',
+        "git -c user.name=x push",
+        "git -c 'alias.x=a b' -C repo push",
+        "git --git-dir=/r/.git --work-tree /r push",
+        "git --no-pager push",
+        "git -P reset --hard",
+        "git -C repo branch -D old",
+        "git -C repo clean -fd",
+        "git -C repo checkout .",
+        "git -C repo restore .",
+        "cd x && /usr/bin/git -C repo push",
+        "git status; git -C repo push",
+        "git  push",
+        "git \\\n  -C repo \\\n  push",
+        '"git" push',
+    ],
+)
+def test_blocks_dangerous_command_behind_global_options(github_source, command):
+    result = guard(github_source, command)
+
+    assert result.returncode == 2
+    assert "BLOCKED" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -C repo status",
+        "git -C push status",
+        "git -C repo commit -m 'push it'",
+        "git -c push.default=current log",
+        "git --no-pager log --oneline",
+        "git -C repo checkout main",
+        "git -C repo branch -d merged",
+        "digit -C repo push",
+    ],
+)
+def test_lets_free_command_behind_global_options_through(github_source, command):
+    result = guard(github_source, command)
+
+    assert result.returncode == 0
+    assert result.stderr == ""
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
         "git commit -m x",
         "git merge main",
         "git rebase main",

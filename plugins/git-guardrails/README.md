@@ -6,6 +6,8 @@ The plugin is a wrapper (ADR 0005): `hooks/guard.sh` looks up the installed `mat
 
 Needs `bash` and `jq`. If the script cannot be found, every `git` command is blocked with a message and all other commands run.
 
-## Known gap
+Pocock's patterns expect the subcommand right after `git`. The wrapper therefore runs his script a second time on the command without global options, so `git -C path push` and `git -c key=value push` are blocked too.
 
-Pocock's patterns match `git push`, not `git -C path push` or `git -c key=value push`. Options before the subcommand slip through. This is left open on purpose.
+## Known gaps
+
+It is a guard rail, not a boundary. It sees only the text of the command, so an alias, a variable or a script can still hide one. Options between a subcommand and its dangerous flag (`git reset -q --hard`) and long forms (`git branch --delete --force`) are not matched either.
