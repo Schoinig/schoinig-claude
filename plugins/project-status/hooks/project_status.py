@@ -71,9 +71,9 @@ def git(folder: Path, *args: str) -> str | None:
 def changes(root: Path) -> str:
     status = git(root, "status", "--porcelain")
     if status is None:
-        return "unbekannt"
+        return "unknown"
     count = len(status.splitlines())
-    return f"{count} Änderung{'en' if count > 1 else ''}" if count else "sauber"
+    return f"{count} change{'s' if count > 1 else ''}" if count else "clean"
 
 
 def parse(file: Path) -> Ticket:
@@ -126,8 +126,8 @@ def open_efforts(root: Path) -> list[Effort]:
 
 def progress(item: Effort) -> str:
     filled = BAR * item.done // item.total
-    text = f"{'█' * filled}{'░' * (BAR - filled)}  {item.done} von {item.total}"
-    return f"{text} · nächstes: {item.following}" if item.following else text
+    text = f"{'█' * filled}{'░' * (BAR - filled)}  {item.done} of {item.total}"
+    return f"{text} · next: {item.following}" if item.following else text
 
 
 def aligned(rows: list[tuple[str, ...]]) -> list[str]:

@@ -1,9 +1,9 @@
 # schoinig-claude
 
-Zweck: modulare Claude-Code-Konfiguration, die ihr Eigentümer nutzt und andere installieren können (Begriffe in `GLOSSARY.md`).
+Purpose: a modular Claude Code configuration that its owner uses and others can install (terms in `GLOSSARY.md`).
 
 - Test: `python3 -m pytest`
 - Lint: `ruff check .`
 - Lint: `ruff format --check .`
 
-Git-pre-commit einmal pro Klon einrichten: `git config core.hooksPath .githooks`
+Set up the Git pre-commit hook once per clone: `git config core.hooksPath .githooks`

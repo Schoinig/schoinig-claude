@@ -1,26 +1,26 @@
 # schoinig-claude
 
-Modulare Claude-Code-Konfiguration aus building blocks (Plugins und settings fragments).
-Der installer `install.py` installiert, aktualisiert und entfernt sie in einem Lauf. Er
-ändert nur, was ihm gehört, und merkt sich das in
-`~/.claude/schoinig-claude/manifest.json`. Werte, die du selbst gesetzt hast, bleiben stehen.
+A modular Claude Code configuration made of building blocks (plugins and settings
+fragments). The installer `install.py` installs, updates and removes them in one run. It
+only changes what it owns and keeps track of that in
+`~/.claude/schoinig-claude/manifest.json`. Values you set yourself stay as they are.
 
-## Voraussetzungen
+## Requirements
 
-- Claude Code ab 2.1.345
-- `git` und `python3` (unter Debian/Ubuntu: `sudo apt install git python3`)
+- Claude Code 2.1.345 or later
+- `git` and `python3` (on Debian/Ubuntu: `sudo apt install git python3`)
 
-## Installieren
+## Install
 
-1. Klonen. Der Checkout bleibt danach an seinem Ort, denn Plugins und Skripte laden
-   direkt von dort:
+1. Clone the repository. Leave the checkout where it is afterwards, because plugins and
+   scripts load directly from it:
 
     ```bash
     git clone https://github.com/Schoinig/schoinig-claude.git ~/schoinig-claude
     ```
 
-2. In einer Claude-Code-Session den Checkout als Marketplace hinzufügen und das
-   bootstrap plugin installieren:
+2. In a Claude Code session, add the checkout as a marketplace and install the bootstrap
+   plugin:
 
     ```text
     /plugin marketplace add ~/schoinig-claude
@@ -28,34 +28,33 @@ Der installer `install.py` installiert, aktualisiert und entfernt sie in einem L
     /reload-plugins
     ```
 
-3. `/schoinig:install` ausführen. Der Skill zeigt den Plan, fragt einmal nach und
-   installiert dann. Beim ersten Lauf bietet er an, `language` zu setzen. Am Ende sagt er,
-   ob `/reload-plugins` reicht oder offene Sessions neu starten müssen.
+3. Run `/schoinig:install`. The skill shows the plan, asks once and then installs. On the
+   first run it offers to set `language`. At the end it tells you whether
+   `/reload-plugins` is enough or open sessions need a restart.
 
-## Aktualisieren
+## Update
 
-`/schoinig:install` erneut ausführen. Der installer holt neue Commits
-(`git pull --ff-only`) und zeigt sie zusammen mit dem Plan. Das bootstrap plugin
-aktualisiert sich dabei mit.
+Run `/schoinig:install` again. The installer fetches new commits (`git pull --ff-only`)
+and shows them together with the plan. The bootstrap plugin is updated along with the
+rest.
 
-## Eine zweite source
+## Add a second source
 
-Eigene building blocks, etwa einen personal layer, in einem weiteren Repo mit demselben
-Layout (`fragments/`, `plugins/`, `.claude-plugin/marketplace.json`) halten und einmal
-mit `/schoinig:install <pfad>` aufnehmen. Der installer merkt sich die source im
-manifest; spätere Läufe nehmen sie ohne Argument mit. Hat die source einen Ordner
-`rules/`, legt er `~/.claude/rules/personal` als Symlink dorthin an. Steht dort schon
-etwas anderes, bleibt es stehen und wird als Konflikt gemeldet.
+Keep your own building blocks, such as a personal layer, in another repository with the
+same layout (`fragments/`, `plugins/`, `.claude-plugin/marketplace.json`) and add it once
+with `/schoinig:install <path>`. The installer remembers the source in the manifest, so
+later runs include it without the argument. If the source has a `rules/` folder, the
+installer creates `~/.claude/rules/personal` as a symlink to it. If something else is
+already there, it is left alone and reported as a conflict.
 
-## Einen building block entfernen
+## Remove a building block
 
-Den Ordner des Plugins (`plugins/<name>/`) oder das settings fragment
-(`fragments/<name>.json`) löschen, committen und in den Upstream pushen, dann
-`/schoinig:install` ausführen. Lokale Commits, die im Upstream fehlen, und uncommittete
-Änderungen halten den installer an, bevor er etwas ändert. Er entfernt alles, was dieser
-building block eingetragen hat. Werte, die du seitdem geändert hast, bleiben stehen und
-werden gemeldet.
+Delete the plugin folder (`plugins/<name>/`) or the settings fragment
+(`fragments/<name>.json`), commit, push to the upstream, then run `/schoinig:install`.
+Local commits missing from the upstream and uncommitted changes stop the installer before
+it changes anything. It removes everything this building block added. Values you have
+changed since then are left alone and reported.
 
-## Entwickeln
+## Development
 
-Test- und Lint-Befehle sowie die Einrichtung des Git-pre-commit stehen in `CLAUDE.md`.
+`CLAUDE.md` lists the test and lint commands and how to set up the Git pre-commit hook.

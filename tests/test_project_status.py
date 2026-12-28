@@ -83,7 +83,7 @@ def test_spec_tickets_show_bar_count_and_next_ticket(project: Path) -> None:
     ticket(project, "server", "03-git", "03: Git", "ready-for-agent")
     ticket(project, "server", "04-web", "04: Web", "resolved")
 
-    assert shown(project) == ["server  █████░░░░░  2 von 4 · nächstes: 02: DNS zone"]
+    assert shown(project) == ["server  █████░░░░░  2 of 4 · next: 02: DNS zone"]
 
 
 def test_wayfinder_map_counts_its_tickets(project: Path) -> None:
@@ -91,21 +91,21 @@ def test_wayfinder_map_counts_its_tickets(project: Path) -> None:
     ticket(project, "route", "01-ask", "Ask", "resolved")
     ticket(project, "route", "02-pick", "Pick", "open")
 
-    assert shown(project) == ["route  █████░░░░░  1 von 2 · nächstes: Pick"]
+    assert shown(project) == ["route  █████░░░░░  1 of 2 · next: Pick"]
 
 
 def test_claimed_ticket_comes_first(project: Path) -> None:
     ticket(project, "server", "01-net", "Network", "ready-for-agent")
     ticket(project, "server", "02-dns", "DNS", "claimed")
 
-    assert shown(project)[0].endswith("nächstes: DNS")
+    assert shown(project)[0].endswith("next: DNS")
 
 
 def test_ticket_for_an_agent_comes_before_one_for_a_human(project: Path) -> None:
     ticket(project, "server", "01-buy", "Buy", "needs-human")
     ticket(project, "server", "02-net", "Network", "ready-for-agent")
 
-    assert shown(project)[0].endswith("nächstes: Network")
+    assert shown(project)[0].endswith("next: Network")
 
 
 def test_blocked_ticket_is_skipped(project: Path) -> None:
@@ -114,21 +114,21 @@ def test_blocked_ticket_is_skipped(project: Path) -> None:
     ticket(project, "server", "03-dns", "DNS", "ready-for-agent", blocked="04")
     ticket(project, "server", "04-old", "Old", "resolved")
 
-    assert shown(project)[0].endswith("nächstes: DNS")
+    assert shown(project)[0].endswith("next: DNS")
 
 
 def test_only_human_tickets_left_names_the_first(project: Path) -> None:
     ticket(project, "server", "01-buy", "Buy", "needs-human")
     ticket(project, "server", "02-ask", "Ask", "needs-info")
 
-    assert shown(project)[0].endswith("nächstes: Buy")
+    assert shown(project)[0].endswith("next: Buy")
 
 
 def test_every_blocked_ticket_shows_only_the_count(project: Path) -> None:
     ticket(project, "server", "01-net", "Network", "open", blocked="02")
     ticket(project, "server", "02-dns", "DNS", "open", blocked="01")
 
-    assert shown(project) == ["server  ░░░░░░░░░░  0 von 2"]
+    assert shown(project) == ["server  ░░░░░░░░░░  0 of 2"]
 
 
 def test_each_open_effort_has_an_aligned_line(project: Path) -> None:
@@ -136,8 +136,8 @@ def test_each_open_effort_has_an_aligned_line(project: Path) -> None:
     ticket(project, "long-name", "01", "Buy", "open")
 
     assert shown(project) == [
-        "a          ░░░░░░░░░░  0 von 1 · nächstes: Decide",
-        "long-name  ░░░░░░░░░░  0 von 1 · nächstes: Buy",
+        "a          ░░░░░░░░░░  0 of 1 · next: Decide",
+        "long-name  ░░░░░░░░░░  0 of 1 · next: Buy",
     ]
 
 
@@ -163,7 +163,7 @@ def test_git_state_is_left_to_the_statusline(project: Path) -> None:
     text = " ".join(shown(project))
     assert "demo" not in text
     assert "main" not in text
-    assert "Änderung" not in text
+    assert "change" not in text
 
 
 def test_subfolder_shows_the_repo(project: Path) -> None:
@@ -200,9 +200,9 @@ def test_parent_folder_is_a_table_of_its_repos(tmp_path: Path) -> None:
     (tmp_path / "notes").mkdir()
 
     assert shown(tmp_path) == [
-        "alpha  1 Änderung  a  ░░░░░░░░░░  0 von 1 · nächstes: Decide",
-        "                   b  ░░░░░░░░░░  0 von 1 · nächstes: Buy",
-        "beta   1 Änderung",
+        "alpha  1 change  a  ░░░░░░░░░░  0 of 1 · next: Decide",
+        "                 b  ░░░░░░░░░░  0 of 1 · next: Buy",
+        "beta   1 change",
     ]
 
 
@@ -212,7 +212,7 @@ def test_table_names_clean_repos(tmp_path: Path) -> None:
     write(tmp_path / "beta", "y.txt", "y")
     init(tmp_path / "beta")
 
-    assert shown(tmp_path) == ["alpha  sauber", "beta   2 Änderungen"]
+    assert shown(tmp_path) == ["alpha  clean", "beta   2 changes"]
 
 
 def test_folder_without_repos_is_silent(tmp_path: Path) -> None:
@@ -225,20 +225,20 @@ def test_bar_is_full_only_when_every_ticket_is_done(project: Path) -> None:
     for n in range(20):
         ticket(project, "server", f"{n:02}", f"T{n}", "resolved" if n else "open")
 
-    assert shown(project) == ["server  █████████░  19 von 20 · nächstes: T0"]
+    assert shown(project) == ["server  █████████░  19 of 20 · next: T0"]
 
 
 def test_empty_status_line_does_not_read_the_next_line(project: Path) -> None:
     write(project, ".scratch/server/issues/01.md", "# Network\n\nStatus:\nresolved\n")
 
-    assert shown(project) == ["server  ░░░░░░░░░░  0 von 1 · nächstes: Network"]
+    assert shown(project) == ["server  ░░░░░░░░░░  0 of 1 · next: Network"]
 
 
 def test_claimed_ticket_is_named_even_when_blocked(project: Path) -> None:
     ticket(project, "server", "01-net", "Network", "ready-for-agent")
     ticket(project, "server", "02-dns", "DNS", "claimed", blocked="01")
 
-    assert shown(project)[0].endswith("nächstes: DNS")
+    assert shown(project)[0].endswith("next: DNS")
 
 
 def test_map_ticket_without_status_counts_as_open(project: Path) -> None:
@@ -246,7 +246,7 @@ def test_map_ticket_without_status_counts_as_open(project: Path) -> None:
     ticket(project, "route", "01-ask", "Ask", "resolved")
     write(project, ".scratch/route/issues/02-pick.md", "# Pick\n\nWhich one?\n")
 
-    assert shown(project) == ["route  █████░░░░░  1 von 2 · nächstes: Pick"]
+    assert shown(project) == ["route  █████░░░░░  1 of 2 · next: Pick"]
 
 
 def test_map_and_spec_tickets_side_by_side(project: Path) -> None:
@@ -256,8 +256,8 @@ def test_map_and_spec_tickets_side_by_side(project: Path) -> None:
     ticket(project, "plan-bau", "02-dns", "02: DNS", "ready-for-agent", blocked="01")
 
     assert shown(project) == [
-        "plan      ░░░░░░░░░░  0 von 1 · nächstes: Ask",
-        "plan-bau  █████░░░░░  1 von 2 · nächstes: 02: DNS",
+        "plan      ░░░░░░░░░░  0 of 1 · next: Ask",
+        "plan-bau  █████░░░░░  1 of 2 · next: 02: DNS",
     ]
 
 
@@ -266,4 +266,4 @@ def test_table_marks_a_repo_whose_state_is_unknown(tmp_path: Path) -> None:
     (tmp_path / "alpha" / ".git" / "HEAD").write_text("broken")
     init(tmp_path / "beta")
 
-    assert shown(tmp_path) == ["alpha  unbekannt", "beta   sauber"]
+    assert shown(tmp_path) == ["alpha  unknown", "beta   clean"]

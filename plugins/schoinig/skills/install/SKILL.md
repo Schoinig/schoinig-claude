@@ -14,8 +14,8 @@ Argument: `$ARGUMENTS` (optional path of a second source; empty means none).
     - If the version is older than 2.1.345, say so with the found version and suggest `claude update`, then stop.
 2. **Find the checkout.** Run `claude plugin marketplace list --json` and take the `path` of the entry named `schoinig`. If there is none, say that the marketplace `schoinig` must be added from a local clone (see the README of schoinig-claude), then stop. Run the installer from that path, never from the plugin cache.
 3. **Plan.** Run `python3 <path>/install.py --dry-run`, adding `--source <argument>` if an argument was given. Show its whole output in one message, in a code block. On a non-zero exit, show stderr and stop.
-4. **Ask once.** If the output says `alles aktuell`, tell the user everything is up to date and stop without asking. Otherwise ask exactly one question with these options:
-    - Ausführen
-    - Ausführen und `language` setzen (only if the output has a line starting with `Angebot: language`; propose the language the user writes in, such as `german`, and let them name another)
-    - Abbrechen
-5. **Run.** Unless the user cancelled, run `python3 <path>/install.py --yes` with the same `--source` and, if chosen, `--language <value>`. Show the output. If it ends with a line about `/reload-plugins` or `Neustart`, end your message with it; without such a line nothing needs reloading.
+4. **Ask once.** If the output says `everything up to date`, tell the user everything is up to date and stop without asking. Otherwise ask exactly one question with these options, worded in the user's language:
+    - Run
+    - Run and set `language` (only if the output has a line starting with `Offer: language`; propose the language the user writes in, such as `german`, and let them name another)
+    - Cancel
+5. **Run.** Unless the user cancelled, run `python3 <path>/install.py --yes` with the same `--source` and, if chosen, `--language <value>`. Show the output. If it ends with a line about `/reload-plugins` or `Restart needed`, end your message with it; without such a line nothing needs reloading.

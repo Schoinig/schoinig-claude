@@ -18,8 +18,7 @@ SOURCE = Path(__file__).resolve().parent
 # The bootstrap plugin and its marketplace: never installed, removed or owned.
 BOOTSTRAP = "schoinig"
 CONFLICT_HINT = (
-    "Wert behalten. Soll der Building block ihn übernehmen: "
-    "Schlüssel löschen und erneut ausführen."
+    "Value kept. To let the building block take over: delete the key and run again."
 )
 _MISSING = object()
 # Top-level settings keys a running session reads only at start; env and
@@ -187,7 +186,7 @@ def write_json_atomic(path: Path, data: dict, new_mode: int = 0o600) -> None:
     finally:
         os.close(dir_fd)
     if read_json(target) != data:
-        raise RuntimeError(f"{target}: Rücklesen weicht vom Soll ab")
+        raise RuntimeError(f"{target}: read-back differs from what was written")
 
 
 def lookup(settings: dict, path: list[str]) -> Any:
@@ -319,7 +318,7 @@ def plan_markets(
 
 def describe(path: Path) -> str:
     if path.is_symlink():
-        return f"Symlink nach {os.readlink(path)}"
+        return f"symlink to {os.readlink(path)}"
     return "Ordner" if path.is_dir() else "Datei"
 
 
@@ -381,7 +380,7 @@ def plugin_cli(*args: str) -> str:
             check=False,
         )
     except FileNotFoundError:
-        raise PluginError("claude nicht gefunden") from None
+        raise PluginError("claude not found") from None
     if result.returncode:
         message = (result.stderr or result.stdout).strip()
         raise PluginError(f"claude plugin {' '.join(args)}: {message}")
@@ -552,9 +551,7 @@ def git(source: Path, *args: str, text: bool = True) -> subprocess.CompletedProc
 def checked(source: Path, *args: str) -> str:
     result = git(source, *args)
     if result.returncode:
-        raise SourceError(
-            f"{source}: git {args[0]} fehlgeschlagen: {result.stderr.strip()}"
-        )
+        raise SourceError(f"{source}: git {args[0]} failed: {result.stderr.strip()}")
     return result.stdout
 
 
@@ -574,14 +571,14 @@ def fetch(source: Path) -> list[str]:
     checked(source, "fetch", "--quiet")
     if checked(source, "status", "--porcelain"):
         raise SourceError(
-            f"{source}: uncommittete Änderungen im Checkout. "
-            "Committen oder verwerfen, dann erneut ausführen. Nichts geändert."
+            f"{source}: uncommitted changes in the checkout. "
+            "Commit or discard them, then run again. Nothing changed."
         )
     local = checked(source, "rev-list", "@{u}..HEAD").split()
     if local:
         raise SourceError(
-            f"{source}: nicht vorspulbar, {len(local)} lokale(r) Commit(s) "
-            "fehlen im Upstream. Nichts geändert."
+            f"{source}: cannot be fast-forwarded, {len(local)} local commit(s) "
+            "missing from the upstream. Nothing changed."
         )
     return checked(source, "log", "--format=%h %s", "HEAD..@{u}").splitlines()
 
@@ -602,7 +599,7 @@ def export_upstream(source: Path, target: Path) -> Path:
     result = git(source, "archive", "--format=tar", "@{u}", text=False)
     if result.returncode:
         raise SourceError(
-            f"{source}: git archive fehlgeschlagen: "
+            f"{source}: git archive failed: "
             f"{result.stderr.decode(errors='replace').strip()}"
         )
     with tarfile.open(fileobj=io.BytesIO(result.stdout)) as tar:
@@ -626,7 +623,7 @@ def report(
     rules: list[RulesPlan],
 ) -> None:
     adds = [f"    Marketplace {name}: {source}" for name, source in markets.add]
-    adds += [f"    Regeln: {r.link} -> {r.target}" for r in rules if r.add]
+    adds += [f"    Rules: {r.link} -> {r.target}" for r in rules if r.add]
     adds += [
         f"    {p.name}: Plugin {plugin}" for p in plans for plugin in p.add_plugins
     ]
@@ -641,12 +638,12 @@ def report(
     ]
     removes = [f"    {p.name} (building block)" for p in plans if p.gone]
     removes += [f"    Marketplace {name}" for name in markets.remove]
-    removes += [f"    Regeln: {r.link}" for r in rules if r.remove]
-    removes += [f"    Regeln: {r.link} (fehlt schon)" for r in rules if r.vanished]
+    removes += [f"    Rules: {r.link}" for r in rules if r.remove]
+    removes += [f"    Rules: {r.link} (already gone)" for r in rules if r.vanished]
     removes += [
         f"    {p.name}: Plugin {plugin}" for p in plans for plugin in p.remove_plugins
     ] + [
-        f"    {p.name}: Plugin {plugin} (fehlt schon)"
+        f"    {p.name}: Plugin {plugin} (already gone)"
         for p in plans
         for plugin in p.vanished_plugins
     ]
@@ -657,7 +654,7 @@ def report(
             for e in p.remove_scalars
         ]
         + [
-            f"    {p.name}: {'.'.join(e['path'])} (fehlt schon)"
+            f"    {p.name}: {'.'.join(e['path'])} (already gone)"
             for p in plans
             for e in p.vanished
         ]
@@ -668,53 +665,53 @@ def report(
         ]
     )
     changed = [
-        f"    {p.name}: {'.'.join(e['path'])}: steht {show(have)}, "
-        f"Building block hatte {show(e['value'])}. Bleibt stehen."
+        f"    {p.name}: {'.'.join(e['path'])}: is {show(have)}, "
+        f"the building block had {show(e['value'])}. Left as it is."
         for p in plans
         for e, have in p.kept_changed
     ]
     changed += [
-        f"    Regeln: {r.link}: steht {r.kept_changed}. Bleibt stehen."
+        f"    Rules: {r.link}: is {r.kept_changed}. Left as it is."
         for r in rules
         if r.kept_changed
     ]
     conflicts = [
-        f"    {p.name}: {'.'.join(path)}: steht {show(have)}, "
-        f"Building block will {show(want)}. {CONFLICT_HINT}"
+        f"    {p.name}: {'.'.join(path)}: is {show(have)}, "
+        f"the building block wants {show(want)}. {CONFLICT_HINT}"
         for p in plans
         for path, have, want in p.conflicts
     ]
     conflicts += [
-        f"    Regeln: {r.link}: steht {r.conflict}, Building block will Symlink "
-        f"nach {r.target}. Bleibt stehen; entfernen und erneut ausführen."
+        f"    Rules: {r.link}: is {r.conflict}, the building block wants "
+        f"a symlink to {r.target}. Left as it is; remove it and run again."
         for r in rules
         if r.conflict
     ]
     if any(commits.values()):
-        print("neue Commits:")
+        print("new commits:")
         for source, lines in commits.items():
             if lines:
                 print(f"    {source}:")
                 print("\n".join(f"        {line}" for line in lines))
     if adds:
-        print("hinzu:")
+        print("to add:")
         print("\n".join(adds))
     if removes:
-        print("weg:")
+        print("to remove:")
         print("\n".join(removes))
     if changed:
-        print("vom Nutzer geändert:")
+        print("changed by the user:")
         print("\n".join(changed))
     if conflicts:
-        print("Konflikte:")
+        print("conflicts:")
         print("\n".join(conflicts))
     if markets.updates:
-        print("Updates fremder Plugins:")
+        print("third-party plugin updates:")
         print("\n".join(f"    {plugin}" for plugin in markets.updates))
     if offer_language:
         print(
-            "Angebot: language ist ungesetzt. Setzen mit --yes --language "
-            "<Sprache>, z. B. --language german."
+            "Offer: language is not set. Set it with --yes --language "
+            "<language>, e.g. --language german."
         )
     if (
         not any(commits.values())
@@ -723,7 +720,7 @@ def report(
         and not any(r.has_changes() for r in rules)
         and not offer_language
     ):
-        print("alles aktuell")
+        print("everything up to date")
 
 
 def final_report(
@@ -743,11 +740,11 @@ def final_report(
     plugins = markets.has_changes() or any(p.changes_plugins() for p in plans)
     if restart:
         print(
-            "Neustart nötig: diese und andere offene Sessions neu starten "
-            f"(geändert: {', '.join(restart)})."
+            "Restart needed: restart this and any other open session "
+            f"(changed: {', '.join(restart)})."
         )
     elif keys or plugins:
-        print("Danach reicht /reload-plugins in dieser und anderen offenen Sessions.")
+        print("Now run /reload-plugins in this and any other open session.")
 
 
 def load_source(path: Path, state: Path, manifest: dict) -> Source:
@@ -776,7 +773,7 @@ def source_paths(manifest: dict, extra: str | None) -> list[Path]:
             paths.append(path)
     for path in paths:
         if not path.is_dir():
-            raise SourceError(f"{path}: kein Ordner. Nichts geändert.")
+            raise SourceError(f"{path}: not a folder. Nothing changed.")
     return paths
 
 
@@ -830,23 +827,23 @@ def write_manifest(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--dry-run", action="store_true", help="nur den Plan zeigen")
-    mode.add_argument("--yes", action="store_true", help="Plan ausführen")
+    mode.add_argument("--dry-run", action="store_true", help="only show the plan")
+    mode.add_argument("--yes", action="store_true", help="carry out the plan")
     parser.add_argument(
         "--language",
-        metavar="SPRACHE",
-        help="mit --yes: language setzen, falls ungesetzt (gehört dem Nutzer)",
+        metavar="LANGUAGE",
+        help="with --yes: set language if it is not set (owned by the user)",
     )
     parser.add_argument(
         "--source",
-        metavar="PFAD",
-        help="weitere source aufnehmen; spätere Läufe nehmen sie ohne Argument mit",
+        metavar="PATH",
+        help="add another source; later runs include it without the argument",
     )
     if argv is None:
         argv = sys.argv[1:]
     args = parser.parse_args(argv)
     if args.language and not args.yes:
-        parser.error("--language nur zusammen mit --yes")
+        parser.error("--language only works together with --yes")
 
     config = config_dir()
     settings_path = config / "settings.json"
@@ -983,15 +980,13 @@ def main(argv: list[str] | None = None) -> int:
     plans = plan_all(settings)
     set_language = False
     if args.language and fragment_language:
-        print(
-            "language setzt ein building block, --language entfällt.", file=sys.stderr
-        )
+        print("a building block sets language, --language is ignored.", file=sys.stderr)
     elif args.language:
         have = lookup(settings, ["language"])
         if have is _MISSING:
             set_language = True
         else:
-            print(f"language steht schon auf {show(have)}, bleibt.", file=sys.stderr)
+            print(f"language is already {show(have)}, left as it is.", file=sys.stderr)
     if set_language or any(p.changes_settings() for p in plans):
         for plan in plans:
             remove_entries(settings, plan)

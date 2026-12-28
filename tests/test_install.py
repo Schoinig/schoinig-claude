@@ -30,8 +30,7 @@ GIT_ENV = {
     "GIT_CONFIG_NOSYSTEM": "1",
 }
 CONFLICT_TEXT = (
-    "Wert behalten. Soll der Building block ihn übernehmen: "
-    "Schlüssel löschen und erneut ausführen."
+    "Value kept. To let the building block take over: delete the key and run again."
 )
 LEAN_TOOLS = [
     "EnterPlanMode",
@@ -189,7 +188,7 @@ def test_dry_run_shows_plan_and_changes_nothing(source, home, config):
     result = run(home, "--dry-run", config=config)
 
     assert result.returncode == 0, result.stderr
-    assert "hinzu" in result.stdout
+    assert "to add:" in result.stdout
     assert "lean" in result.stdout
     assert "autoMemoryEnabled" in result.stdout
     assert "NotebookEdit" in result.stdout
@@ -271,9 +270,9 @@ def test_second_run_says_alles_aktuell(home, config):
     again = run(home, "--yes", config=config)
 
     assert dry.returncode == 0, dry.stderr
-    assert "alles aktuell" in dry.stdout
-    assert "hinzu" not in dry.stdout
-    assert "alles aktuell" in again.stdout
+    assert "everything up to date" in dry.stdout
+    assert "to add:" not in dry.stdout
+    assert "everything up to date" in again.stdout
 
 
 def test_plan_with_only_conflicts_counts_as_empty(home, config):
@@ -283,7 +282,7 @@ def test_plan_with_only_conflicts_counts_as_empty(home, config):
     result = run(home, "--dry-run", config=config)
 
     assert CONFLICT_TEXT in result.stdout
-    assert "alles aktuell" in result.stdout
+    assert "everything up to date" in result.stdout
 
 
 def test_write_keeps_mode_and_foreign_keys(home, config):
@@ -366,9 +365,9 @@ def test_dry_run_lists_removal_under_weg(home, config):
     result = run(home, "--dry-run", config=config)
 
     assert result.returncode == 0, result.stderr
-    assert "weg:" in result.stdout
+    assert "to remove:" in result.stdout
     assert "old: old.flag" in result.stdout
-    assert "alles aktuell" not in result.stdout
+    assert "everything up to date" not in result.stdout
     assert read_settings(config) == {"old": {"flag": True}}
 
 
@@ -396,7 +395,7 @@ def test_user_changed_scalar_stays_and_is_reported(home, config):
 
     assert result.returncode == 0, result.stderr
     assert read_settings(config)["flag"] is False
-    assert "vom Nutzer geändert:" in result.stdout
+    assert "changed by the user:" in result.stdout
     assert "old: flag" in result.stdout
     assert "old" not in blocks(config)
 
@@ -480,8 +479,8 @@ def test_only_user_changed_entries_still_need_a_run(home, config):
 
     result = run(home, "--dry-run", config=config)
 
-    assert "vom Nutzer geändert:" in result.stdout
-    assert "alles aktuell" not in result.stdout
+    assert "changed by the user:" in result.stdout
+    assert "everything up to date" not in result.stdout
 
 
 def test_missing_entry_is_listed_and_leaves_the_manifest(home, config):
@@ -491,7 +490,7 @@ def test_missing_entry_is_listed_and_leaves_the_manifest(home, config):
 
     assert result.returncode == 0, result.stderr
     assert "flag" not in read_settings(config)
-    assert "old: flag (fehlt schon)" in result.stdout
+    assert "old: flag (already gone)" in result.stdout
     assert "old" not in blocks(config)
 
 
@@ -542,9 +541,9 @@ def test_plan_with_only_removals_is_not_empty(home, config):
 
     result = run(home, "--dry-run", config=config)
 
-    assert "weg:" in result.stdout
-    assert "hinzu" not in result.stdout
-    assert "alles aktuell" not in result.stdout
+    assert "to remove:" in result.stdout
+    assert "to add:" not in result.stdout
+    assert "everything up to date" not in result.stdout
 
 
 def test_block_with_nothing_left_still_leaves_the_manifest(home, config):
@@ -555,7 +554,7 @@ def test_block_with_nothing_left_still_leaves_the_manifest(home, config):
     dry = run(home, "--dry-run", config=config)
     result = run(home, "--yes", config=config)
 
-    assert "alles aktuell" not in dry.stdout
+    assert "everything up to date" not in dry.stdout
     assert "old" in dry.stdout
     assert result.returncode == 0, result.stderr
     assert "old" not in blocks(config)
@@ -576,7 +575,7 @@ def test_dry_run_plans_from_upstream_and_lists_new_commits(source, home, config)
     result = run(home, "--dry-run", config=config)
 
     assert result.returncode == 0, result.stderr
-    assert "neue Commits:" in result.stdout
+    assert "new commits:" in result.stdout
     assert "Add extra fragment" in result.stdout
     assert "extra: extraFlag = true" in result.stdout
     assert checkout_state(source.checkout) == checkout
@@ -604,7 +603,7 @@ def test_new_commit_without_settings_change_still_needs_a_run(source, home, conf
     result = run(home, "--yes", config=config)
 
     assert "Touch readme" in dry.stdout
-    assert "alles aktuell" not in dry.stdout
+    assert "everything up to date" not in dry.stdout
     assert result.returncode == 0, result.stderr
     assert (source.checkout / "README.md").is_file()
 
@@ -620,9 +619,9 @@ def test_local_commits_stop_before_the_plan(source, home, config, mode, diverged
     result = run(home, mode, config=config)
 
     assert result.returncode != 0
-    assert "nicht vorspulbar" in result.stderr
+    assert "cannot be fast-forwarded" in result.stderr
     assert str(source.checkout) in result.stderr
-    assert "hinzu" not in result.stdout
+    assert "to add:" not in result.stdout
     assert git(source.checkout, "rev-parse", "HEAD") == head
     assert not config.exists()
 
@@ -633,7 +632,7 @@ def test_source_without_upstream_plans_from_the_checkout(source, home, config):
     result = run(home, "--yes", config=config)
 
     assert result.returncode == 0, result.stderr
-    assert "neue Commits" not in result.stdout
+    assert "new commits" not in result.stdout
     assert read_settings(config)["autoMemoryEnabled"] is False
 
 
@@ -657,7 +656,7 @@ def test_uncommitted_changes_stop_before_the_plan(source, home, config, mode):
     result = run(home, mode, config=config)
 
     assert result.returncode != 0
-    assert "uncommittete" in result.stderr
+    assert "uncommitted changes" in result.stderr
     assert str(source.checkout) in result.stderr
     assert git(source.checkout, "rev-parse", "HEAD") == head
     assert not config.exists()
@@ -667,13 +666,13 @@ def test_yes_runs_the_pulled_installer(source, home, config):
     parse = "    args = parser.parse_args(argv)\n"
     code = (source.dev / "install.py").read_text()
     assert parse in code
-    code = code.replace(parse, parse + '    print("neue Version des installers")\n')
+    code = code.replace(parse, parse + '    print("new version of the installer")\n')
     push_upstream(source, "Change the installer", {"install.py": code})
 
     result = run(home, "--yes", config=config)
 
     assert result.returncode == 0, result.stderr
-    assert "neue Version des installers" in result.stdout
+    assert "new version of the installer" in result.stdout
     assert read_settings(config)["autoMemoryEnabled"] is False
 
 
@@ -773,7 +772,7 @@ def test_deleted_plugin_folder_is_uninstalled(source, home, config, fake_cli):
     dry = run(home, "--dry-run", config=config)
     result = run(home, "--yes", config=config)
 
-    assert "weg:" in dry.stdout
+    assert "to remove:" in dry.stdout
     assert "demo: Plugin demo@schoinig" in dry.stdout
     assert result.returncode == 0, result.stderr
     assert ["plugin", "uninstall", "demo@schoinig", "--scope", "user"] in calls(
@@ -843,9 +842,9 @@ def test_external_plugin_is_installed_then_updated_on_every_run(
     assert ["plugin", "marketplace", "add", "mattpocock/skills"] in calls(fake_cli)
     assert installed(fake_cli) == [MATT["id"]]
     assert blocks(config)["mattpocock-skills"]["plugins"] == [MATT["id"]]
-    assert "Updates fremder Plugins:" in dry.stdout
+    assert "third-party plugin updates:" in dry.stdout
     assert "mattpocock-skills@mattpocock" in dry.stdout
-    assert "alles aktuell" not in dry.stdout
+    assert "everything up to date" not in dry.stdout
     assert again.returncode == 0, again.stderr
     assert [c for c in calls(fake_cli)[before:] if MUTATING & set(c[1:3])] == [
         ["plugin", "marketplace", "update", "mattpocock"],
@@ -965,7 +964,7 @@ def test_yes_run_against_the_real_cli(source, home, config, tmp_path, monkeypatc
 
     again = run(home, "--yes", config=config)
     assert again.returncode == 0, again.stderr + again.stdout
-    assert "Updates fremder Plugins:" in again.stdout
+    assert "third-party plugin updates:" in again.stdout
 
     drop_plugin(source, "demo")
     push_upstream(source, "Drop external", {"external.json": "[]"})
@@ -977,9 +976,9 @@ def test_yes_run_against_the_real_cli(source, home, config, tmp_path, monkeypatc
     assert settings["autoMemoryEnabled"] is False
 
 
-LANGUAGE_OFFER = "Angebot: language ist ungesetzt"
+LANGUAGE_OFFER = "Offer: language is not set"
 RELOAD = "/reload-plugins"
-RESTART = "Neustart"
+RESTART = "Restart needed"
 
 
 def test_first_run_offers_language(home, config):
@@ -996,7 +995,7 @@ def test_no_language_offer_after_the_first_run(home, config):
     result = run(home, "--dry-run", config=config)
 
     assert LANGUAGE_OFFER not in result.stdout
-    assert "alles aktuell" in result.stdout
+    assert "everything up to date" in result.stdout
 
 
 def test_no_language_offer_when_language_is_set(home, config):
@@ -1025,7 +1024,7 @@ def test_language_offer_alone_is_not_alles_aktuell(source, home, config):
     result = run(home, "--dry-run", config=config)
 
     assert LANGUAGE_OFFER in result.stdout
-    assert "alles aktuell" not in result.stdout
+    assert "everything up to date" not in result.stdout
 
 
 def test_yes_with_language_sets_it_for_the_user(home, config):
@@ -1089,7 +1088,7 @@ def test_report_asks_for_restart_when_a_restart_key_changes(
 
     assert result.returncode == 0, result.stderr
     assert RESTART in result.stdout
-    assert "andere" in result.stdout
+    assert "any other open session" in result.stdout
     assert next(iter(fragment)) in result.stdout.split(RESTART, 1)[1]
 
 
@@ -1112,7 +1111,7 @@ def test_report_says_nothing_to_reload_when_nothing_changed(home, config):
 
     result = run(home, "--yes", config=config)
 
-    assert "alles aktuell" in result.stdout
+    assert "everything up to date" in result.stdout
     assert RELOAD not in result.stdout
     assert RESTART not in result.stdout
 
@@ -1218,7 +1217,7 @@ def test_missing_source_stops_and_changes_nothing(home, config, tmp_path):
 
     assert result.returncode == 1
     assert "nope" in result.stderr
-    assert "kein Ordner" in result.stderr
+    assert "not a folder" in result.stderr
     assert not config.exists()
 
 
@@ -1251,7 +1250,7 @@ def test_dirty_second_source_stops_before_any_pull(
     result = run(home, mode, "--source", str(personal.checkout), config=config)
 
     assert result.returncode != 0
-    assert "uncommittete" in result.stderr
+    assert "uncommitted changes" in result.stderr
     assert str(personal.checkout) in result.stderr
     assert git(source.checkout, "rev-parse", "HEAD") == head
     assert not config.exists()
@@ -1297,7 +1296,7 @@ def test_language_in_a_second_source_suppresses_the_offer(home, config, personal
 
     assert result.returncode == 0, result.stderr
     assert "personal: language" in result.stdout
-    assert "Angebot: language" not in result.stdout
+    assert "Offer: language" not in result.stdout
 
 
 def test_entry_moves_from_a_block_of_one_source_to_another(home, config, personal):
@@ -1337,9 +1336,9 @@ def test_two_sources_wanting_different_values_settle_after_one_run(
     third = run(home, "--dry-run", config=config)
 
     assert read_settings(config)["autoMemoryEnabled"] == first
-    assert "Konflikte:" in second.stdout
-    assert "Konflikte:" in third.stdout
-    assert "hinzu" not in third.stdout and "weg:" not in third.stdout
+    assert "conflicts:" in second.stdout
+    assert "conflicts:" in third.stdout
+    assert "to add:" not in third.stdout and "to remove:" not in third.stdout
 
 
 # --- personal rules --------------------------------------------------------
@@ -1363,7 +1362,7 @@ def test_rules_folder_gets_a_symlink(home, config, personal):
     assert (link / "safety.md").read_text() == "Ask first.\n"
     entry = manifest_sources(config)[str(personal.checkout)]
     assert entry["rules"] == str(link)
-    assert "Neustart nötig" in result.stdout
+    assert "Restart needed" in result.stdout
 
 
 def test_dry_run_lists_the_rules_symlink_and_creates_nothing(home, config, personal):
@@ -1372,7 +1371,7 @@ def test_dry_run_lists_the_rules_symlink_and_creates_nothing(home, config, perso
     result = run(home, "--dry-run", "--source", str(personal.checkout), config=config)
 
     assert result.returncode == 0, result.stderr
-    assert f"Regeln: {rules_link(config)} -> {personal.checkout / 'rules'}" in (
+    assert f"Rules: {rules_link(config)} -> {personal.checkout / 'rules'}" in (
         result.stdout
     )
     assert not config.exists()
@@ -1384,7 +1383,7 @@ def test_rules_symlink_needs_no_second_run(home, config, personal):
 
     result = run(home, "--dry-run", config=config)
 
-    assert "alles aktuell" in result.stdout
+    assert "everything up to date" in result.stdout
 
 
 def test_rules_dropped_from_the_source_lose_their_symlink(home, config, personal):
@@ -1397,7 +1396,7 @@ def test_rules_dropped_from_the_source_lose_their_symlink(home, config, personal
     dry = run(home, "--dry-run", config=config)
     result = run(home, "--yes", config=config)
 
-    assert f"Regeln: {rules_link(config)}" in dry.stdout.split("weg:")[1]
+    assert f"Rules: {rules_link(config)}" in dry.stdout.split("to remove:")[1]
     assert result.returncode == 0, result.stderr
     assert not os.path.lexists(rules_link(config))
     assert (config / "rules" / "mine.md").read_text() == "mine\n"
@@ -1422,7 +1421,7 @@ def test_foreign_entry_at_the_link_stays_and_is_a_conflict(
     result = run(home, "--yes", "--source", str(personal.checkout), config=config)
 
     assert result.returncode == 0, result.stderr
-    assert f"Regeln: {link}" in result.stdout.split("Konflikte:")[1]
+    assert f"Rules: {link}" in result.stdout.split("conflicts:")[1]
     assert snapshot(config / "rules") == before
     assert os.path.lexists(link)
     assert "rules" not in manifest_sources(config)[str(personal.checkout)]
@@ -1441,7 +1440,7 @@ def test_user_replaced_symlink_stays_when_rules_go(home, config, personal, tmp_p
 
     assert result.returncode == 0, result.stderr
     assert os.readlink(link) == str(tmp_path)
-    assert f"Regeln: {link}" in result.stdout.split("vom Nutzer geändert:")[1]
+    assert f"Rules: {link}" in result.stdout.split("changed by the user:")[1]
     assert "rules" not in manifest_sources(config)[str(personal.checkout)]
 
 
@@ -1455,7 +1454,7 @@ def test_symlink_the_user_deleted_leaves_the_manifest(home, config, personal):
     result = run(home, "--yes", config=config)
 
     assert result.returncode == 0, result.stderr
-    assert f"Regeln: {rules_link(config)} (fehlt schon)" in result.stdout
+    assert f"Rules: {rules_link(config)} (already gone)" in result.stdout
     assert "rules" not in manifest_sources(config)[str(personal.checkout)]
 
 
@@ -1468,8 +1467,8 @@ def test_relative_symlink_to_the_rules_counts_as_ours(home, config, personal):
 
     result = run(home, "--dry-run", config=config)
 
-    assert "Konflikte" not in result.stdout
-    assert "alles aktuell" in result.stdout
+    assert "conflicts" not in result.stdout
+    assert "everything up to date" in result.stdout
 
 
 def test_symlink_leaving_the_source_via_dotdot_stays(home, config, personal, tmp_path):
@@ -1487,7 +1486,7 @@ def test_symlink_leaving_the_source_via_dotdot_stays(home, config, personal, tmp
 
     assert result.returncode == 0, result.stderr
     assert link.is_symlink()
-    assert "vom Nutzer geändert:" in result.stdout
+    assert "changed by the user:" in result.stdout
 
 
 def test_script_path_resolves_into_the_checkout(source, home, config):
@@ -1507,12 +1506,12 @@ def test_dry_run_shows_the_checkout_path_not_the_export(source, home, config):
     assert "schoinig-claude-" not in result.stdout
 
 
-def test_resolved_script_path_is_alles_aktuell_next_run(home, config):
+def test_resolved_script_path_is_up_to_date_next_run(home, config):
     run(home, "--yes", config=config)
 
     result = run(home, "--dry-run", config=config)
 
-    assert "alles aktuell" in result.stdout
+    assert "everything up to date" in result.stdout
 
 
 def test_installed_statusline_command_prints_one_line(source, home, config, tmp_path):
