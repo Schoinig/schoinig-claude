@@ -98,7 +98,7 @@ def test_odd_permissions_do_not_break(permissions):
 def test_status_line_only_if_it_is_ours(status_line, shown):
     text = guide.render({"statusLine": status_line}, {"project-status"})
     assert ("The status line shows" in text) is shown
-    assert "project-status shows open work" in text
+    assert "project-status shows open tickets" in text
 
 
 @pytest.mark.parametrize(
@@ -111,3 +111,23 @@ def test_settings_path_only_with_a_settings_entry(settings, shown):
 
 def test_nothing_active():
     assert guide.render({}, set()).startswith("Nothing from this configuration")
+
+
+def test_project_status_hint_names_the_kind_of_tickets_it_shows():
+    text = guide.render({}, {"project-status"})
+
+    assert ".scratch" not in text
+    assert "local files" in text
+    assert "GitHub or GitLab" in text
+    assert "local files" in guide.BLOCK_DESCRIPTIONS["project-status"]
+
+
+@pytest.mark.parametrize(
+    ("deny", "shown"),
+    [(["EnterPlanMode", "ExitPlanMode"], True), (["EnterPlanMode"], False)],
+)
+def test_plan_mode_hint_explains_shift_tab_without_the_dialog(deny, shown):
+    text = guide.render({"permissions": {"deny": deny}}, set())
+
+    assert "does not enter plan mode" in text
+    assert ("Shift+Tab" in text) is shown

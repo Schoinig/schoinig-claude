@@ -29,7 +29,8 @@ BLOCK_DESCRIPTIONS = {
     "do not need. Claude then has more room for your work.",
     "statusline": "shows model, folder, Git state, context, limits and cost below the "
     "input.",
-    "project-status": "shows open tickets of a project when a session starts.",
+    "project-status": "shows open tickets when a session starts, for projects that "
+    "keep them as local files.",
 }
 REVERSIBLE = (
     "Values you set yourself stay as they are, and you can undo each point on its own. "
@@ -102,9 +103,16 @@ def differences(
     if "git-guardrails" in plugins:
         found.append(git_difference(guard_ready))
     if "EnterPlanMode" in deny:
+        text = "Claude does not enter plan mode on its own."
+        if "ExitPlanMode" in deny:
+            text += (
+                " If you switch to it with Shift+Tab, the plan comes without an "
+                "approval dialog. To have it carried out, leave plan mode with "
+                "Shift+Tab."
+            )
         found.append(
             Difference(
-                "Claude does not enter plan mode on its own.",
+                text,
                 "Planning happens in /grill-with-docs."
                 if with_skills
                 else SMALL_CONTEXT,
@@ -186,7 +194,8 @@ def render(
     also = []
     if "project-status" in plugins:
         also.append(
-            "- project-status shows open work under .scratch/ when a session starts."
+            "- project-status shows open tickets when a session starts, if the project "
+            "keeps them as local files. It does not show issues on GitHub or GitLab."
         )
     if has_our_status_line(settings):
         also.append("- The status line shows context, limits, cost and Git state.")
