@@ -56,6 +56,7 @@ class BlockPlan:
     kept_changed: list[tuple[dict, Any]] = field(default_factory=list)
     vanished: list[dict] = field(default_factory=list)
     gone: bool = False
+    new: bool = False  # not in the manifest yet
     scalars: list[dict] = field(default_factory=list)
     items: list[dict] = field(default_factory=list)
     # wanted list entries the user deleted: not owned, not added again
@@ -664,12 +665,49 @@ def show(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def list_lines(entries: list[tuple[str, list[dict]]], sign: str) -> list[str]:
+    """One line per building block and settings list, with all its entries."""
+    lines = []
+    for name, items in entries:
+        lists: dict[str, list[str]] = {}
+        for item in items:
+            lists.setdefault(".".join(item["path"]), []).append(show(item["value"]))
+        lines += [
+            f"    {name}: {path} {sign} {', '.join(values)}"
+            for path, values in lists.items()
+        ]
+    return lines
+
+
+def explanation(plans: list[BlockPlan], shared_key: str) -> list[str]:
+    """What new building blocks change, in plain words; empty without new ones."""
+    new = [p for p in plans if p.new and (p.changes_settings() or p.add_plugins)]
+    shared = {p.name for p in new if p.source == shared_key}
+    described = [
+        f"- {name}: {text}"
+        for name, text in guide.BLOCK_DESCRIPTIONS.items()
+        if name in shared
+    ]
+    others = [
+        p.name
+        for p in new
+        if p.source != shared_key or p.name not in guide.BLOCK_DESCRIPTIONS
+    ]
+    lines = list(described)
+    if others:
+        lines.append(f"- Also new, see the technical details: {', '.join(others)}")
+    if described:
+        lines += ["", guide.REVERSIBLE]
+    return lines
+
+
 def report(
     plans: list[BlockPlan],
     markets: MarketPlan,
     commits: dict[Path, list[str]],
     offer_language: bool,
     rules: list[RulesPlan],
+    shared_key: str,
 ) -> None:
     adds = [f"    Marketplace {name}: {source}" for name, source in markets.add]
     adds += [f"    Rules: {r.link} -> {r.target}" for r in rules if r.add]
@@ -680,11 +718,8 @@ def report(
         f"    {p.name}: {'.'.join(e['path'])} = {show(e['value'])}"
         for p in plans
         for e in p.add_scalars
-    ] + [
-        f"    {p.name}: {'.'.join(e['path'])} += {show(e['value'])}"
-        for p in plans
-        for e in p.add_items
     ]
+    adds += list_lines([(p.name, p.add_items) for p in plans], "+=")
     removes = [f"    {p.name} (building block)" for p in plans if p.gone]
     removes += [f"    Marketplace {name}" for name in markets.remove]
     removes += [f"    Rules: {r.link}" for r in rules if r.remove]
@@ -707,11 +742,7 @@ def report(
             for p in plans
             for e in p.vanished
         ]
-        + [
-            f"    {p.name}: {'.'.join(e['path'])} -= {show(e['value'])}"
-            for p in plans
-            for e in p.remove_items
-        ]
+        + list_lines([(p.name, p.remove_items) for p in plans], "-=")
     )
     changed = [
         f"    {p.name}: {'.'.join(e['path'])}: is {show(have)}, "
@@ -736,6 +767,10 @@ def report(
         for r in rules
         if r.conflict
     ]
+    if explained := explanation(plans, shared_key):
+        print("What this changes for you:")
+        print("\n".join(explained))
+        print("\nTechnical details:")
     if any(commits.values()):
         print("new commits:")
         for source, lines in commits.items():
@@ -759,7 +794,7 @@ def report(
         print("\n".join(f"    {plugin}" for plugin in markets.updates))
     if offer_language:
         print(
-            "Offer: language is not set. Set it with --yes --language "
+            "Offer: language is not set. Ask the user, then set it with --yes --language "
             "<language>, e.g. --language german."
         )
     if (
@@ -899,7 +934,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--language",
         metavar="LANGUAGE",
-        help="with --yes: set language if it is not set (owned by the user)",
+        help="with --yes: set language, replacing the current value (owned by the user)",
     )
     parser.add_argument(
         "--source",
@@ -991,6 +1026,7 @@ def main(argv: list[str] | None = None) -> int:
             plan.kept_changed = before.kept_changed
             plan.vanished = before.vanished
             plan.gone = gone
+            plan.new = not gone and name not in s.blocks
             plan_plugins(
                 plan,
                 s.wanted.plugins.get(name, []),
@@ -1028,7 +1064,7 @@ def main(argv: list[str] | None = None) -> int:
         and lookup(settings, ["language"]) is _MISSING
         and not fragment_language
     )
-    report(plans, markets, commits, offer_language, rules)
+    report(plans, markets, commits, offer_language, rules, sources[0].key)
     if args.dry_run:
         added = [plugin for plan in plans for plugin in plan.add_plugins]
         if any(plugin.startswith("mattpocock-skills@") for plugin in added):
@@ -1075,14 +1111,13 @@ def main(argv: list[str] | None = None) -> int:
     settings = read_json(settings_path)
     plans = plan_all(settings)
     set_language = False
+    language_note = ""
     if args.language and fragment_language:
         print("a building block sets language, --language is ignored.", file=sys.stderr)
     elif args.language:
-        have = lookup(settings, ["language"])
-        if have is _MISSING:
-            set_language = True
-        else:
-            print(f"language is already {show(have)}, left as it is.", file=sys.stderr)
+        set_language = lookup(settings, ["language"]) != args.language
+        state = "set to" if set_language else "already"
+        language_note = f"Language: {state} {show(args.language)}"
     if set_language or any(p.changes_settings() for p in plans):
         for plan in plans:
             remove_entries(settings, plan)
@@ -1110,6 +1145,8 @@ def main(argv: list[str] | None = None) -> int:
             entry.pop("rules", None)
 
     write_manifest(manifest_path, manifest, sources, record)
+    if language_note:
+        print(language_note)
     final_report(plans, markets, set_language, rules, first_run)
     return 0
 

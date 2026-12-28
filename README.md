@@ -29,10 +29,10 @@ only changes what it owns and keeps track of that in
     /reload-plugins
     ```
 
-3. Run `/schoinig:install`. The skill shows the plan, asks once and then installs. On the
-   first run it offers to set `language` and ends with a short guide to working with the
-   configuration. At the end it tells you whether `/reload-plugins` is enough or open
-   sessions need a restart.
+3. Run `/schoinig:install`. On the first run it asks in which language Claude should
+   answer. Then it explains what changes, shows the plan, asks once and installs. The
+   first run ends with a short guide to working with the configuration. At the end it
+   tells you whether `/reload-plugins` is enough or open sessions need a restart.
 
 ## Learn how to use it
 

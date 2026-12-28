@@ -1094,14 +1094,29 @@ def test_yes_with_language_sets_it_for_the_user(home, config):
     assert RESTART in result.stdout
 
 
-def test_language_flag_keeps_a_set_language(home, config):
+def test_yes_with_language_confirms_it(home, config):
+    result = run(home, "--yes", "--language", "german", config=config)
+
+    assert 'Language: set to "german"' in result.stdout
+
+
+def test_language_flag_replaces_a_set_language(home, config):
     write_settings(config, {"language": "english"})
 
     result = run(home, "--yes", "--language", "german", config=config)
 
     assert result.returncode == 0, result.stderr
-    assert read_settings(config)["language"] == "english"
-    assert "language" in result.stderr
+    assert read_settings(config)["language"] == "german"
+    assert RESTART in result.stdout
+
+
+def test_language_flag_with_the_same_language_changes_nothing(home, config):
+    write_settings(config, {"language": "german"})
+
+    result = run(home, "--yes", "--language", "german", config=config)
+
+    assert 'Language: already "german"' in result.stdout
+    assert RESTART not in result.stdout
 
 
 def test_language_flag_needs_yes(home, config):
@@ -1180,6 +1195,67 @@ def test_language_flag_leaves_a_fragment_language_alone(source, home, config):
         "scalars"
     ]
     assert "language" in result.stderr
+
+
+# --- The plan explains itself ------------------------------------------------
+
+SUMMARY = "What this changes for you:"
+DETAILS = "Technical details:"
+
+
+def test_plan_explains_new_building_blocks_before_the_details(home, config):
+    result = run(home, "--dry-run", config=config)
+
+    summary, details = result.stdout.split(DETAILS)
+    assert summary.startswith(SUMMARY)
+    assert "- lean: " in summary
+    assert "permissions.deny" not in summary
+    assert "/schoinig:guide" in summary
+    assert "to add:" in details
+
+
+def test_plan_without_new_building_blocks_has_no_explanation(source, home, config):
+    run(home, "--yes", config=config)
+    push_upstream(
+        source, "Extend lean", {"fragments/lean.json": '{"disableWorkflows": true}'}
+    )
+
+    result = run(home, "--dry-run", config=config)
+
+    assert result.returncode == 0, result.stderr
+    assert "new commits:" in result.stdout
+    assert SUMMARY not in result.stdout
+    assert DETAILS not in result.stdout
+
+
+def test_building_block_without_a_description_is_named_in_the_explanation(
+    source, home, config
+):
+    push_upstream(source, "Add extra", {"fragments/extra.json": '{"model": "x"}'})
+
+    result = run(home, "--dry-run", config=config)
+
+    summary, details = result.stdout.split(DETAILS)
+    assert "- Also new, see the technical details: extra\n" in summary
+    assert "extra: model" in details
+
+
+def test_plan_puts_the_entries_of_one_list_on_one_line(source, home, config):
+    push_upstream(
+        source,
+        "Add extra",
+        {"fragments/extra.json": '{"permissions": {"ask": ["A", "B", "C"]}}'},
+    )
+
+    added = run(home, "--dry-run", config=config)
+    run(home, "--yes", config=config)
+    (source.dev / "fragments" / "extra.json").unlink()
+    git(source.dev, "commit", "-q", "-am", "Drop extra")
+    git(source.dev, "push", "-q", "origin", "main")
+    removed = run(home, "--dry-run", config=config)
+
+    assert '    extra: permissions.ask += "A", "B", "C"\n' in added.stdout
+    assert '    extra: permissions.ask -= "A", "B", "C"\n' in removed.stdout
 
 
 # --- A second source --------------------------------------------------------

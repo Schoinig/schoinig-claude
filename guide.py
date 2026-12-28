@@ -19,6 +19,22 @@ Large project, way still unclear (e.g. your own booking app):
 -> per ticket: /clear, /implement
 Once per repository, before the first of these: /setup-matt-pocock-skills
 Not sure which command fits: /ask-matt"""
+# What each shared building block changes, shown in the plan when it is new.
+BLOCK_DESCRIPTIONS = {
+    "mattpocock-skills": "adds commands that take you from an idea to finished code, "
+    "such as /grill-with-docs and /implement.",
+    "git-guardrails": "Claude can no longer push or throw away work in Git. You run "
+    "such commands yourself.",
+    "lean": "turns off built-in tools, skills and automatic memory that these commands "
+    "do not need. Claude then has more room for your work.",
+    "statusline": "shows model, folder, Git state, context, limits and cost below the "
+    "input.",
+    "project-status": "shows open tickets of a project when a session starts.",
+}
+REVERSIBLE = (
+    "Values you set yourself stay as they are, and you can undo each point on its own. "
+    "After the installation a short guide explains how; /schoinig:guide shows it again."
+)
 NOTHING_ACTIVE = (
     "Nothing from this configuration is active. Run /schoinig:install first."
 )
